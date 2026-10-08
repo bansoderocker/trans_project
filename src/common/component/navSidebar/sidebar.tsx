@@ -23,7 +23,7 @@ import { WalletDashboard } from "@/common/component/wallet/dashboard";
 
 const pageNames = [
   { name: "Bill" },
-  { name: "Daily Entry" },
+  { name: "Bill Entry" },
   { name: "Master" },
   { name: "Income" },
   { name: "Wallet" },
