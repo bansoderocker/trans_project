@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import MenuIcon from "@mui/icons-material/Menu";
 import CloseIcon from "@mui/icons-material/Close";
 import LogoutIcon from "@mui/icons-material/Logout";
@@ -20,6 +20,7 @@ import BillEntryList from "@/pages/billEntry/billEntryList";
 import BankTransactionList from "@/common/component/wallet/bankTransactions/BankTransactionList";
 import IncomeDetailsPage from "@/pages/income/IncomeDetailsPage";
 import { WalletDashboard } from "@/common/component/wallet/dashboard";
+import DailyEntryPage from "@/common/component/dailyEntry";
 
 const pageNames = [
   { name: "Bill" },
@@ -30,6 +31,7 @@ const pageNames = [
   { name: "About" },
   { name: "Contact" },
   { name: "Bank Transactions" },
+  { name: "Daily Entry" },
 ];
 
 export default function SideNavBar() {
@@ -43,7 +45,7 @@ export default function SideNavBar() {
     setSelectedPage(0); // BillEntryPage
   };
 
-  // 🔧 Fixed: only call getUserData when user exists
+  // ðŸ”§ Fixed: only call getUserData when user exists
   useEffect(() => {
     const unsubscribe = auth.onAuthStateChanged((user) => {
       if (user) {
@@ -117,7 +119,7 @@ export default function SideNavBar() {
       case 8:
         return (
           <RightPanel>
-            <BankTransactionList openAddOnMount />
+            <DailyEntryPage />
           </RightPanel>
         );
       default:
@@ -176,7 +178,7 @@ export default function SideNavBar() {
   );
 }
 
-// 🧩 Sidebar Content
+// ðŸ§© Sidebar Content
 const SidebarContent = ({
   userData,
   handlePageChange,
@@ -240,3 +242,6 @@ const SidebarContent = ({
     </Box>
   );
 };
+
+
+
