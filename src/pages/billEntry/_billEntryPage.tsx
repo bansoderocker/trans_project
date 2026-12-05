@@ -240,6 +240,29 @@ export default function BillEntryPage({ billId, onBack }: Props) {
     );
   };
 
+  const cloneParticular = (recordUid: string) => {
+    setParticulars((prev) => {
+      const recordIndex = prev.findIndex((record) => record.uid === recordUid);
+      if (recordIndex === -1) return prev;
+
+      const record = prev[recordIndex];
+      const clone: TripParticular = {
+        ...record,
+        uid: makeUid(),
+        incomes: record.incomes.map((income) => ({
+          ...income,
+          uid: makeUid(),
+        })),
+      };
+
+      return [
+        ...prev.slice(0, recordIndex + 1),
+        clone,
+        ...prev.slice(recordIndex + 1),
+      ];
+    });
+  };
+
   // ---- Income-line-level handlers (nested inside a record) ----
   const handleIncomeChange = (
     recordUid: string,
@@ -301,6 +324,35 @@ export default function BillEntryPage({ billId, onBack }: Props) {
     0,
   );
 
+  const particularKey = (record: TripParticular) => {
+    const normalizeMasterValue = (value: string, type: MasterType) => {
+      const normalizedName = value.trim().toLowerCase();
+      const entry = entries.find(
+        (candidate) =>
+          candidate.type === type &&
+          (candidate.id === value ||
+            candidate.name.trim().toLowerCase() === normalizedName),
+      );
+
+      return entry?.id ?? normalizedName;
+    };
+
+    const incomes = record.incomes
+      .map((income) => [
+        normalizeMasterValue(income.IncomeType, MasterType.IncomeType),
+        Number(income.amount),
+      ])
+      .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+
+    return JSON.stringify([
+      record.particularDate,
+      normalizeMasterValue(record.vehicleNo, MasterType.Truck),
+      normalizeMasterValue(record.fromLocation, MasterType.Location),
+      normalizeMasterValue(record.toLocation, MasterType.Location),
+      incomes,
+    ]);
+  };
+
   const resolveMasterId = (
     value: string,
     type: MasterType,
@@ -343,6 +395,20 @@ export default function BillEntryPage({ billId, onBack }: Props) {
     if (submitting) return; // guard against double-submit
     setSubmitError(null);
     setSubmitSuccess(false);
+
+    const seenParticulars = new Set<string>();
+    const duplicateIndex = particular.findIndex((record) => {
+      const key = particularKey(record);
+      if (seenParticulars.has(key)) return true;
+      seenParticulars.add(key);
+      return false;
+    });
+    if (duplicateIndex !== -1) {
+      setSubmitError(
+        `Particular #${duplicateIndex + 1} is identical to another particular. Edit it or remove it before saving.`,
+      );
+      return;
+    }
 
     setSubmitting(true);
 
@@ -530,15 +596,24 @@ export default function BillEntryPage({ billId, onBack }: Props) {
                   >
                     <h6 className="mb-0">Particular #{recordIndex + 1}</h6>
 
-                    {particular.length > 1 && (
+                    <div className="d-flex flex-wrap gap-2">
                       <button
                         type="button"
-                        className="btn btn-sm btn-outline-danger"
-                        onClick={() => removeParticular(record.uid)}
+                        className="btn btn-sm btn-outline-primary"
+                        onClick={() => cloneParticular(record.uid)}
                       >
-                        Remove Particular
+                        Clone Particular
                       </button>
-                    )}
+                      {particular.length > 1 && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline-danger"
+                          onClick={() => removeParticular(record.uid)}
+                        >
+                          Remove Particular
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div className="row g-3">

@@ -40,7 +40,8 @@ export enum MasterType {
   Party = "party",
   Truck = "truck",
   Location = "location",
-  IncomeType = "IncomeType",
+  IncomeType = "incomeType",
+  ExpenseType = "expenseType",
   Proprietor = "proprietor",
 }
 
@@ -49,6 +50,7 @@ export const masterTypes = [
   { value: MasterType.Truck, label: "Truck" },
   { value: MasterType.Location, label: "Location" },
   { value: MasterType.IncomeType, label: "Income Type" },
+  { value: MasterType.ExpenseType, label: "Expense Type" },
   { value: MasterType.Proprietor, label: "Proprietor" },
 ];
 

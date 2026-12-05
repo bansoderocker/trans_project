@@ -17,16 +17,8 @@ import { MasterEntry, MasterFormData, MasterFormProps } from "@/interface";
 
 import "bootstrap/dist/css/bootstrap.min.css";
 import { useMasterData } from "@/hook/useMasterData";
-import { dataBranch } from "@/common/constant/constant";
+import { dataBranch, masterTypes } from "@/common/constant/constant";
 import { allcapitalizeWords, capitalizeWords } from "@/common/util/customLogic";
-
-const masterTypes = [
-  { value: "party", label: "Party" },
-  { value: "truck", label: "Truck" },
-  { value: "location", label: "Location" },
-  { value: "incomeType", label: "Income Type" },
-  { value: "proprietor", label: "Proprietor" },
-];
 
 function MasterEntryPage({ uid, title = "Master Manager" }: MasterFormProps) {
   const [formData, setFormData] = useState<MasterFormData>({
@@ -162,7 +154,8 @@ const [masterTrigger, setMasterTrigger] = useState(false);
       party: true,
       truck: false,
       location: false,
-      IncomeType: false,
+      incomeType: false,
+      expenseType: false,
       proprietor: false,
     },
   );
