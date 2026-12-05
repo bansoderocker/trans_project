@@ -1,36 +1,42 @@
 "use client";
 
 import { Box, Paper, Typography, TextField, Button } from "@mui/material";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { InputAdornment, IconButton } from "@mui/material";
 import { Visibility, VisibilityOff } from "@mui/icons-material";
 import { useFirebaseAuth } from "@/hook/auth/useFirebaseAuth";
+import { toast } from "react-toastify";
 
 export default function LoginPage() {
   const router = useRouter();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [isSubmit, setIsSubmit] = useState(false);
 
   const req = {
     email,
     password,
     userName: "", // not needed for login, but required by type
   };
-  const message = useFirebaseAuth(req, true, isSubmit);
+  const authenticate = useFirebaseAuth(req, true);
 
-  console.log("message", message);
+  const handleLogin = async () => {
+    const missingEmail = !email.trim();
+    const missingPassword = !password;
 
-  const handleLogin = () => {
-    // TODO: Replace with real authentication
-    if (email && password) {
-      setIsSubmit(true);
-
-      console.log("Logging in:", { email, password });
-      // router.push("/index"); // redirect after login
+    if (missingEmail || missingPassword) {
+      const missingFields = [
+        ...(missingEmail ? ["email"] : []),
+        ...(missingPassword ? ["password"] : []),
+      ];
+      toast.error(
+        `Please fill in the required field${missingFields.length > 1 ? "s" : ""}: ${missingFields.join(" and ")}.`,
+      );
+      return;
     }
+
+    await authenticate();
   };
 
   const [showPassword, setShowPassword] = useState(false);

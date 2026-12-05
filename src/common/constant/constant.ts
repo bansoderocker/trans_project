@@ -1,4 +1,4 @@
-import { auth } from "@/config/firebase";
+﻿import { auth } from "@/config/firebase";
 
 export const getUserData = () => {
   if (typeof window === "undefined") return null; // Server-side
@@ -59,5 +59,9 @@ export const dataBranch = {
   bill: "wallet/bills",
   income: "wallet/incomes",
   bankTransaction: "wallet/BankTransaction",
+  dailyEntry: "wallet/dailyEntries",
   user: "wallet/user",
 };
+
+
+
