@@ -9,6 +9,7 @@ import {
   Drawer,
   Button,
   Avatar,
+  useMediaQuery,
 } from "@mui/material";
 import { auth, logout } from "@/config/firebase";
 import MasterForm from "@/pages/master/MasterEntryPage";
@@ -23,11 +24,11 @@ import { WalletDashboard } from "@/common/component/wallet/dashboard";
 import DailyEntryPage from "@/common/component/dailyEntry";
 
 const pageNames = [
+  { name: "Wallet" },
   { name: "Bill" },
   { name: "Bill Entry" },
   { name: "Master" },
   { name: "Income" },
-  { name: "Wallet" },
   { name: "About" },
   { name: "Contact" },
   { name: "Bank Transactions" },
@@ -39,10 +40,12 @@ export default function SideNavBar() {
   const [editingBillId, setEditingBillId] = useState<string | null>(null);
   const [userData, setUserData] = useState<User | null>(null);
   const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
+  const [isDesktopSidebarOpen, setIsDesktopSidebarOpen] = useState(true);
+  const isDesktop = useMediaQuery("(min-width:900px)", { noSsr: true });
 
   const openBillEditor = (billId?: string) => {
     setEditingBillId(billId ?? null);
-    setSelectedPage(0); // BillEntryPage
+    setSelectedPage(2); // BillEntryPage
   };
 
   // ðŸ”§ Fixed: only call getUserData when user exists
@@ -59,6 +62,7 @@ export default function SideNavBar() {
   }, []);
 
   const handlePageChange = (index: number) => {
+    if (index === 2) setEditingBillId(null);
     if (selectedPage !== index) {
       setSelectedPage(index);
     }
@@ -70,13 +74,7 @@ export default function SideNavBar() {
       case 0:
         return (
           <RightPanel>
-            <BillEntryPage
-              billId={editingBillId}
-              onBack={() => {
-                setEditingBillId(null);
-                setSelectedPage(1);
-              }}
-            />
+            <WalletDashboard />
           </RightPanel>
         );
       case 1:
@@ -91,19 +89,25 @@ export default function SideNavBar() {
       case 2:
         return (
           <RightPanel>
-            <MasterForm uid={userData?.uid ?? ""} />
+            <BillEntryPage
+              billId={editingBillId}
+              onBack={() => {
+                setEditingBillId(null);
+                setSelectedPage(1);
+              }}
+            />
           </RightPanel>
         );
       case 3:
         return (
           <RightPanel>
-            <IncomeDetailsPage uid={userData?.uid ?? ""} />
+            <MasterForm uid={userData?.uid ?? ""} />
           </RightPanel>
         );
       case 4:
         return (
           <RightPanel>
-            <WalletDashboard />
+            <IncomeDetailsPage uid={userData?.uid ?? ""} />
           </RightPanel>
         );
       case 5:
@@ -128,7 +132,7 @@ export default function SideNavBar() {
   };
 
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", height: "100vh" }}>
+    <Box sx={{ display: "flex", flexDirection: "column", height: "100dvh", minHeight: 0 }}>
       {/* Header */}
       <Box
         sx={{
@@ -141,25 +145,47 @@ export default function SideNavBar() {
         }}
       >
         <IconButton
-          onClick={() => setIsMenuOpen(!isMenuOpen)}
+          onClick={() => {
+            if (isDesktop) setIsDesktopSidebarOpen((open) => !open);
+            else setIsMenuOpen((open) => !open);
+          }}
+          aria-label={
+            (isDesktop ? isDesktopSidebarOpen : isMenuOpen)
+              ? "Hide sidebar"
+              : "Show sidebar"
+          }
           sx={{ color: "white" }}
         >
-          {isMenuOpen ? <CloseIcon /> : <MenuIcon />}
+          {(isDesktop ? isDesktopSidebarOpen : isMenuOpen) ? (
+            <CloseIcon />
+          ) : (
+            <MenuIcon />
+          )}
         </IconButton>
         <Typography variant="h6" sx={{ flexGrow: 1, fontWeight: "bold" }}>
           vTrans Dashboard
         </Typography>
       </Box>
 
-      {/* Sidebar Drawer */}
+      {/* Sidebar sits below the header on desktop and uses a drawer on mobile. */}
+      <Box sx={{ display: "flex", flex: 1, minHeight: 0 }}>
       <Drawer
         anchor="left"
-        open={isMenuOpen}
+        variant={isDesktop ? "permanent" : "temporary"}
+        open={isDesktop ? isDesktopSidebarOpen : isMenuOpen}
         onClose={() => setIsMenuOpen(false)}
         sx={{
+          width: isDesktop && isDesktopSidebarOpen ? 250 : 0,
+          flexShrink: 0,
           "& .MuiDrawer-paper": {
-            width: { xs: "80%", sm: "250px" },
-            paddingTop: "20px",
+            width: isDesktop ? (isDesktopSidebarOpen ? 250 : 0) : 250,
+            boxSizing: "border-box",
+            overflowX: "hidden",
+            transition: "width 200ms ease",
+            paddingTop: 2,
+            ...(isDesktop
+              ? { position: "relative", height: "100%" }
+              : { height: "100dvh" }),
           },
         }}
       >
@@ -171,8 +197,9 @@ export default function SideNavBar() {
       </Drawer>
 
       {/* Main Page Content */}
-      <Box sx={{ flexGrow: 1, padding: { xs: "8px", sm: "16px" } }}>
+      <Box sx={{ flexGrow: 1, minWidth: 0, minHeight: 0, overflowY: "auto", padding: { xs: "8px", sm: "16px" } }}>
         {renderPage()}
+      </Box>
       </Box>
     </Box>
   );

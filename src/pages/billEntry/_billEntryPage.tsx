@@ -60,6 +60,12 @@ interface IncomeLine {
   amount: string;
 }
 
+interface ExpenseLine {
+  uid: string;
+  ExpenseType: string;
+  amount: string;
+}
+
 // One trip record: Vehicle No / From / To + multiple income lines
 interface TripParticular {
   uid: string;
@@ -68,6 +74,7 @@ interface TripParticular {
   fromLocation: string;
   toLocation: string;
   incomes: IncomeLine[];
+  expenses: ExpenseLine[];
 }
 export interface BillHeader {
   proprietor: string;
@@ -88,6 +95,12 @@ const newIncomeLine = (IncomeType = ""): IncomeLine => ({
   amount: "",
 });
 
+const newExpenseLine = (ExpenseType = ""): ExpenseLine => ({
+  uid: makeUid(),
+  ExpenseType,
+  amount: "",
+});
+
 const newTripParticular = (defaultIncomeType = ""): TripParticular => ({
   uid: makeUid(),
   particularDate: "",
@@ -95,6 +108,7 @@ const newTripParticular = (defaultIncomeType = ""): TripParticular => ({
   fromLocation: "",
   toLocation: "",
   incomes: [newIncomeLine(defaultIncomeType)],
+  expenses: [],
 });
 
 // Header no longer carries createdBy/createdOn — those are stamped at submit time
@@ -130,6 +144,7 @@ export default function BillEntryPage({ billId, onBack }: Props) {
   const [lstTruck, setLstTruck] = useState<MasterEntry[]>([]);
   const [lstLocation, setLstLocation] = useState<MasterEntry[]>([]);
   const [lstIncomeType, setLstIncomeType] = useState<MasterEntry[]>([]);
+  const [lstExpenseType, setLstExpenseType] = useState<MasterEntry[]>([]);
 
   const sortAZ = (a: MasterEntry, b: MasterEntry) =>
   a.name.trim().localeCompare(
@@ -147,6 +162,7 @@ export default function BillEntryPage({ billId, onBack }: Props) {
     setLstTruck(entries.filter((x) => x.type === MasterType.Truck).sort(sortAZ));
     setLstLocation(entries.filter((x) => x.type === MasterType.Location).sort(sortAZ));
     setLstIncomeType(entries.filter((x) => x.type === MasterType.IncomeType).sort(sortAZ));
+    setLstExpenseType(entries.filter((x) => x.type === MasterType.ExpenseType).sort(sortAZ));
   }, [entries,submitSuccess]);
 
   useEffect(() => {
@@ -162,6 +178,18 @@ export default function BillEntryPage({ billId, onBack }: Props) {
       })),
     );
   }, [lstIncomeType]);
+
+  useEffect(() => {
+    const defaultExpenseType = lstExpenseType[0]?.id;
+    if (!defaultExpenseType) return;
+
+    setParticulars((prev) => prev.map((record) => ({
+      ...record,
+      expenses: (record.expenses ?? [newExpenseLine()]).map((expense) =>
+        expense.ExpenseType ? expense : { ...expense, ExpenseType: defaultExpenseType },
+      ),
+    })));
+  }, [lstExpenseType]);
 
   useEffect(() => {
     if (!billId) return;
@@ -182,7 +210,11 @@ export default function BillEntryPage({ billId, onBack }: Props) {
         createdOn: bill.createdOn ?? "",
       });
 
-      setParticulars(bill.particular);
+      setParticulars((bill.particular ?? []).map((record: TripParticular) => ({
+        ...record,
+        incomes: record.incomes ?? [newIncomeLine(lstIncomeType[0]?.id ?? "")],
+        expenses: record.expenses ?? [],
+      })));
     });
   }, [billId]);
 
@@ -253,6 +285,10 @@ export default function BillEntryPage({ billId, onBack }: Props) {
           ...income,
           uid: makeUid(),
         })),
+        expenses: (record.expenses ?? []).map((expense) => ({
+          ...expense,
+          uid: makeUid(),
+        })),
       };
 
       return [
@@ -313,6 +349,24 @@ export default function BillEntryPage({ billId, onBack }: Props) {
     );
   };
 
+  const handleExpenseChange = (recordUid: string, expenseUid: string, field: "ExpenseType" | "amount", value: string) => {
+    setParticulars((prev) => prev.map((record) => record.uid === recordUid
+      ? { ...record, expenses: (record.expenses ?? []).map((expense) => expense.uid === expenseUid ? { ...expense, [field]: value } : expense) }
+      : record));
+  };
+
+  const addExpenseLine = (recordUid: string) => {
+    setParticulars((prev) => prev.map((record) => record.uid === recordUid
+      ? { ...record, expenses: [...(record.expenses ?? []), newExpenseLine(lstExpenseType[0]?.id ?? "")] }
+      : record));
+  };
+
+  const removeExpenseLine = (recordUid: string, expenseUid: string) => {
+    setParticulars((prev) => prev.map((record) => record.uid === recordUid
+      ? { ...record, expenses: (record.expenses ?? []).filter((expense) => expense.uid !== expenseUid) }
+      : record));
+  };
+
   // Grand total across every record and every income line
   const grandTotal = (particular ?? []).reduce(
     (recSum, r) =>
@@ -323,6 +377,8 @@ export default function BillEntryPage({ billId, onBack }: Props) {
       ),
     0,
   );
+  const grandExpenseTotal = (particular ?? []).reduce((sum, record) =>
+    sum + (record.expenses ?? []).reduce((expenseSum, expense) => expenseSum + (parseFloat(expense.amount) || 0), 0), 0);
 
   const particularKey = (record: TripParticular) => {
     const normalizeMasterValue = (value: string, type: MasterType) => {
@@ -343,6 +399,9 @@ export default function BillEntryPage({ billId, onBack }: Props) {
         Number(income.amount),
       ])
       .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+    const expenses = (record.expenses ?? [])
+      .map((expense) => [normalizeMasterValue(expense.ExpenseType, MasterType.ExpenseType), Number(expense.amount)])
+      .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
 
     return JSON.stringify([
       record.particularDate,
@@ -350,6 +409,7 @@ export default function BillEntryPage({ billId, onBack }: Props) {
       normalizeMasterValue(record.fromLocation, MasterType.Location),
       normalizeMasterValue(record.toLocation, MasterType.Location),
       incomes,
+      expenses,
     ]);
   };
 
@@ -396,6 +456,18 @@ export default function BillEntryPage({ billId, onBack }: Props) {
     setSubmitError(null);
     setSubmitSuccess(false);
 
+    const hasIncompleteExpense = particular.some((record) =>
+      (record.expenses ?? []).some((expense) => {
+        const hasType = Boolean(expense.ExpenseType?.trim());
+        const hasAmount = Boolean(expense.amount?.trim());
+        return hasType !== hasAmount;
+      }),
+    );
+    if (hasIncompleteExpense) {
+      setSubmitError("Complete both the expense type and amount, or remove the blank expense row.");
+      return;
+    }
+
     const seenParticulars = new Set<string>();
     const duplicateIndex = particular.findIndex((record) => {
       const key = particularKey(record);
@@ -413,6 +485,34 @@ export default function BillEntryPage({ billId, onBack }: Props) {
     setSubmitting(true);
 
     try {
+      const normalizeProprietor = (value: string) => {
+        const normalizedValue = value.trim().toLowerCase();
+        const existingProprietor = entries.find(
+          (entry) =>
+            entry.type === MasterType.Proprietor &&
+            (entry.id === value || entry.name.trim().toLowerCase() === normalizedValue),
+        );
+        return existingProprietor?.id ?? normalizedValue;
+      };
+      const billSnapshot = await get(ref(db, dataBranch.bill));
+      const duplicateBill = billSnapshot.exists()
+        ? Object.entries(billSnapshot.val() as Record<string, any>).some(
+            ([existingBillId, existingBill]) =>
+              existingBillId !== billId &&
+              normalizeProprietor(String(existingBill.proprietor ?? "")) ===
+                normalizeProprietor(header.proprietor) &&
+              String(existingBill.billNo ?? "").trim().toLowerCase() ===
+                header.billNo.trim().toLowerCase(),
+          )
+        : false;
+
+      if (duplicateBill) {
+        setSubmitError(
+          `Bill No "${header.billNo.trim()}" already exists for this proprietor.`,
+        );
+        return;
+      }
+
       const pendingEntries = new Map<string, Promise<string>>();
       const savedHeader = {
         ...header,
@@ -454,6 +554,14 @@ export default function BillEntryPage({ billId, onBack }: Props) {
                 pendingEntries,
               ),
             })),
+          ),
+          expenses: await Promise.all(
+            (record.expenses ?? [])
+              .filter((expense) => expense.ExpenseType?.trim() && expense.amount?.trim())
+              .map(async (expense) => ({
+              ...expense,
+              ExpenseType: await resolveMasterId(expense.ExpenseType, MasterType.ExpenseType, pendingEntries),
+              })),
           ),
         })),
       );
@@ -499,10 +607,10 @@ export default function BillEntryPage({ billId, onBack }: Props) {
   };
 
   return (
-    <div className={`container py-3 py-md-4 ${styles.page}`}>
+    <div className={`container ${styles.page}`}>
       <div className={`card shadow-sm ${styles.card}`}>
         <div className={styles.cardBody}>
-          <h3 className={`mb-4 ${styles.title}`}>Bill Entry</h3>
+          <h3 className={`mb-3 ${styles.title}`}>Bill Entry</h3>
 
           {submitError && (
             <div className="alert alert-danger" role="alert">
@@ -581,9 +689,12 @@ export default function BillEntryPage({ billId, onBack }: Props) {
 
             {/* ---------- Trip particular (Vehicle / From / To + Incomes) ---------- */}
             {particular.map((record, recordIndex) => {
-              const recordSubtotal = record.incomes.reduce(
+              const recordSubtotal = (record.incomes ?? []).reduce(
                 (sum, ex) => sum + (parseFloat(ex.amount) || 0),
                 0,
+              );
+              const expenseSubtotal = (record.expenses ?? []).reduce(
+                (sum, expense) => sum + (parseFloat(expense.amount) || 0), 0,
               );
 
               return (
@@ -763,6 +874,38 @@ export default function BillEntryPage({ billId, onBack }: Props) {
                       Particular Subtotal: {recordSubtotal.toFixed(2)}
                     </div>
                   </div>
+
+                  {/* ---------- Expense lines for this record ---------- */}
+                  <div className={styles.incomeSection}>
+                    <div className={styles.incomeHeader}>
+                      <label className="form-label fw-semibold mb-0">Expenses</label>
+                      <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => addExpenseLine(record.uid)}>
+                        + Add Expense
+                      </button>
+                    </div>
+                    {(record.expenses ?? []).map((expense, expenseIndex) => (
+                      <div className="row g-2 align-items-end mb-2" key={expense.uid}>
+                        <div className="col-12 col-md-5">
+                          {expenseIndex === 0 && <label className="form-label small">Expense Type</label>}
+                          <SearchableSelect
+                            options={lstExpenseType}
+                            value={expense.ExpenseType}
+                            placeholder="Select Expense Type"
+                            onChange={(value) => handleExpenseChange(record.uid, expense.uid, "ExpenseType", value)}
+                          />
+                        </div>
+                        <div className="col-12 col-md-5">
+                          {expenseIndex === 0 && <label className="form-label small">Amount</label>}
+                          <input type="number" min="0" step="0.01" className="form-control" placeholder="Amount" aria-label="Expense amount" value={expense.amount}
+                            onChange={(e) => handleExpenseChange(record.uid, expense.uid, "amount", e.target.value)} required={Boolean(expense.ExpenseType?.trim())} />
+                        </div>
+                        <div className="col-12 col-md-2">
+                          <button type="button" className="btn btn-sm btn-outline-danger w-100" onClick={() => removeExpenseLine(record.uid, expense.uid)}>Remove</button>
+                        </div>
+                      </div>
+                    ))}
+                    <div className={`text-end small text-muted ${styles.subtotal}`}>Expense Subtotal: {expenseSubtotal.toFixed(2)}</div>
+                  </div>
                 </div>
               );
             })}
@@ -780,7 +923,8 @@ export default function BillEntryPage({ billId, onBack }: Props) {
 
               <div className={`d-flex align-items-center ${styles.saveGroup}`}>
                 <h6 className={`mb-0 ${styles.total}`}>
-                  Grand Total: <strong>{grandTotal.toFixed(2)}</strong>
+                  Income Total: <strong>{grandTotal.toFixed(2)}</strong>
+                  <span className="ms-3">Expense Total: <strong>{grandExpenseTotal.toFixed(2)}</strong></span>
                 </h6>
 
                 <div className="d-flex gap-2" role="group" aria-label="Save options">

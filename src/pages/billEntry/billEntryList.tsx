@@ -33,6 +33,28 @@ interface Props {
   onAdd: () => void;
 }
 
+const proprietorColors = [
+  { background: "#e8f1ff", dot: "#4285f4" },
+  { background: "#e6f4ea", dot: "#34a853" },
+  { background: "#fef7e0", dot: "#f9ab00" },
+  { background: "#fce8e6", dot: "#ea4335" },
+  { background: "#f3e8fd", dot: "#a142f4" },
+];
+
+const proprietorColorsByName: Record<string, (typeof proprietorColors)[number]> = {
+  "tushar roadlines": { background: "#dbeafe", dot: "#1d4ed8" },
+  "ajay vijay roadlines": { background: "#dcfce7", dot: "#15803d" },
+  testuser: { background: "#ffedd5", dot: "#c2410c" },
+};
+
+const getProprietorColor = (name: string) => {
+  const knownColor = proprietorColorsByName[name.trim().toLowerCase()];
+  if (knownColor) return knownColor;
+
+  const hash = [...name].reduce((value, char) => value + char.charCodeAt(0), 0);
+  return proprietorColors[hash % proprietorColors.length];
+};
+
 export default function BillEntryList({ onEdit, onAdd }: Props) {
   const [masterTrigger, setMasterTrigger] = useState(false);
 
@@ -41,6 +63,7 @@ export default function BillEntryList({ onEdit, onAdd }: Props) {
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchText, setSearchText] = useState("");
+  const [selectedProprietor, setSelectedProprietor] = useState<string | null>(null);
   const userData: User | null = getUserData();
 
   // ---------------------------------------------------------
@@ -256,16 +279,6 @@ export default function BillEntryList({ onEdit, onAdd }: Props) {
     },
 
     {
-      field: "proprietor",
-      headerName: "Proprietor",
-      width: 180,
-
-      valueGetter: (_, row) =>
-        proprietorMap[row.proprietor] ??
-        row.proprietor,
-    },
-
-    {
       field: "party",
       headerName: "Party",
       width: 180,
@@ -279,12 +292,32 @@ export default function BillEntryList({ onEdit, onAdd }: Props) {
       field: "billNo",
       headerName: "Bill No",
       width: 100,
-    },
+      renderCell: (params) => {
+        const proprietorName = String(
+          proprietorMap[params.row.proprietor] ?? params.row.proprietor ?? "",
+        );
+        const color = getProprietorColor(proprietorName);
 
-    {
-      field: "date",
-      headerName: "Bill Date",
-      width: 120,
+        return (
+          <Tooltip title={proprietorName ? `Proprietor: ${proprietorName}` : ""}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+              <span
+                aria-hidden="true"
+                style={{
+                  display: "inline-block",
+                  width: 9,
+                  height: 9,
+                  flex: "0 0 9px",
+                  borderRadius: "50%",
+                  backgroundColor: color.dot,
+                  boxShadow: `0 0 0 3px ${color.background}`,
+                }}
+              />
+              {params.value}
+            </span>
+          </Tooltip>
+        );
+      },
     },
 
     {
@@ -369,14 +402,14 @@ export default function BillEntryList({ onEdit, onAdd }: Props) {
   // ---------------------------------------------------------
 
   const filteredRows = useMemo(() => {
-    if (!searchText.trim()) {
-      return rows;
-    }
-
-    const search =
-      searchText.toLowerCase();
+    const search = searchText.trim().toLowerCase();
 
     return rows.filter((row) => {
+      if (selectedProprietor && row.proprietor !== selectedProprietor) {
+        return false;
+      }
+      if (!search) return true;
+
       const party = (
         partyMap[row.party] ?? ""
       ).toLowerCase();
@@ -420,6 +453,7 @@ export default function BillEntryList({ onEdit, onAdd }: Props) {
   }, [
     rows,
     searchText,
+    selectedProprietor,
     partyMap,
     proprietorMap,
     truckMap,
@@ -1068,6 +1102,59 @@ export default function BillEntryList({ onEdit, onAdd }: Props) {
             Export Excel
           </Button>
         </div>
+      </div>
+
+      <div
+        aria-label="Proprietor color legend"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: "8px 14px",
+          marginBottom: 12,
+          fontSize: 13,
+        }}
+      >
+        <strong>Proprietor colors:</strong>
+        {lstProprietor.map((proprietor) => {
+          const color = getProprietorColor(proprietor.name);
+          const isSelected = selectedProprietor === proprietor.id;
+          return (
+            <button
+              type="button"
+              key={proprietor.id}
+              aria-pressed={isSelected}
+              onClick={() =>
+                setSelectedProprietor(isSelected ? null : proprietor.id)
+              }
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                border: isSelected ? `2px solid ${color.dot}` : "1px solid transparent",
+                borderRadius: 16,
+                padding: "4px 8px",
+                backgroundColor: isSelected ? color.background : "transparent",
+                color: "inherit",
+                cursor: "pointer",
+                font: "inherit",
+              }}
+            >
+              <span
+                aria-hidden="true"
+                style={{
+                  display: "inline-block",
+                  width: 9,
+                  height: 9,
+                  borderRadius: "50%",
+                  backgroundColor: color.dot,
+                  boxShadow: `0 0 0 3px ${color.background}`,
+                }}
+              />
+              {proprietor.name}
+            </button>
+          );
+        })}
       </div>
 
       {/* Grid */}
