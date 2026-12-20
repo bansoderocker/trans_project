@@ -1,0 +1,101 @@
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.searchField {
+  width: 350px;
+  flex: 1 1 auto;
+}
+
+.toolbarActions {
+  display: flex;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+
+.shortButtonLabel {
+  display: none;
+}
+
+.mobileGroupedList {
+  display: none;
+}
+
+@media (max-width: 575.98px) {
+  .desktopBillGrid {
+    display: none;
+  }
+
+  .desktopGroupedTable {
+    display: none;
+  }
+
+  .mobileGroupedList {
+    display: block;
+  }
+
+  .mobileBillCard {
+    padding: 0.65rem 0.75rem;
+  }
+
+  .mobileBillTop,
+  .mobileBillTotals,
+  .mobileBillActions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .mobileBillTotals {
+    justify-content: flex-start;
+    gap: 1.25rem;
+    margin-top: 0.5rem;
+    font-size: 0.85rem;
+  }
+
+  .mobileBillActions {
+    justify-content: flex-end;
+    margin-top: 0.5rem;
+  }
+
+  .toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .searchField {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .toolbarActions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+
+  .toolbarActions button {
+    min-width: 0;
+    padding: 6px 4px !important;
+    font-size: 0.7rem !important;
+    line-height: 1.2 !important;
+    white-space: nowrap;
+  }
+
+  .fullButtonLabel {
+    display: none;
+  }
+
+  .shortButtonLabel {
+    display: inline;
+  }
+}

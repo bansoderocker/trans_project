@@ -13,6 +13,7 @@ import { User } from "firebase/auth";
 import { get, push, ref, update } from "firebase/database";
 import { db } from "@/config/firebase";
 import { Autocomplete, TextField } from "@mui/material";
+import { toast } from "react-toastify";
 import styles from "./BillEntryPage.module.css";
 
 interface SearchableSelectProps {
@@ -132,7 +133,6 @@ export default function BillEntryPage({ billId, onBack }: Props) {
   ]);
 
   const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState(false);
   const [masterTrigger, setMasterTrigger] = useState(false);
   const [saveAction, setSaveAction] = useState<"list" | "clear">("list");
@@ -245,6 +245,46 @@ export default function BillEntryPage({ billId, onBack }: Props) {
       setParticulars((prev) =>
         prev.map((record) => ({ ...record, particularDate: value })),
       );
+    }
+  };
+
+  const normalizeProprietor = (value: string) => {
+    const normalizedValue = value.trim().toLowerCase();
+    const existingProprietor = entries.find(
+      (entry) =>
+        entry.type === MasterType.Proprietor &&
+        (entry.id === value || entry.name.trim().toLowerCase() === normalizedValue),
+    );
+    return existingProprietor?.id ?? normalizedValue;
+  };
+
+  const validateBillNumber = async (proprietor: string, billNo: string) => {
+    const normalizedBillNo = billNo.trim().toLowerCase();
+    if (!proprietor.trim() || !normalizedBillNo) {
+      return false;
+    }
+
+    const snapshot = await get(ref(db, dataBranch.bill));
+    const duplicate = snapshot.exists() && Object.entries(
+      snapshot.val() as Record<string, { proprietor?: string; billNo?: string }>,
+    ).some(([existingBillId, existingBill]) =>
+      existingBillId !== billId &&
+      normalizeProprietor(String(existingBill.proprietor ?? "")) === normalizeProprietor(proprietor) &&
+      String(existingBill.billNo ?? "").trim().toLowerCase() === normalizedBillNo,
+    );
+
+    return duplicate;
+  };
+
+  const handleBillNoBlur = async () => {
+    try {
+      const duplicate = await validateBillNumber(header.proprietor, header.billNo);
+      if (duplicate) {
+        toast.error(`Bill No "${header.billNo.trim()}" already exists for this proprietor.`);
+      }
+    } catch (error) {
+      console.error("Failed to validate bill number:", error);
+      toast.error("Could not check this bill number. Please try again.");
     }
   };
 
@@ -453,7 +493,6 @@ export default function BillEntryPage({ billId, onBack }: Props) {
     e.preventDefault();
 
     if (submitting) return; // guard against double-submit
-    setSubmitError(null);
     setSubmitSuccess(false);
 
     const hasIncompleteExpense = particular.some((record) =>
@@ -464,7 +503,7 @@ export default function BillEntryPage({ billId, onBack }: Props) {
       }),
     );
     if (hasIncompleteExpense) {
-      setSubmitError("Complete both the expense type and amount, or remove the blank expense row.");
+      toast.error("Complete both the expense type and amount, or remove the blank expense row.");
       return;
     }
 
@@ -476,7 +515,7 @@ export default function BillEntryPage({ billId, onBack }: Props) {
       return false;
     });
     if (duplicateIndex !== -1) {
-      setSubmitError(
+      toast.error(
         `Particular #${duplicateIndex + 1} is identical to another particular. Edit it or remove it before saving.`,
       );
       return;
@@ -485,31 +524,8 @@ export default function BillEntryPage({ billId, onBack }: Props) {
     setSubmitting(true);
 
     try {
-      const normalizeProprietor = (value: string) => {
-        const normalizedValue = value.trim().toLowerCase();
-        const existingProprietor = entries.find(
-          (entry) =>
-            entry.type === MasterType.Proprietor &&
-            (entry.id === value || entry.name.trim().toLowerCase() === normalizedValue),
-        );
-        return existingProprietor?.id ?? normalizedValue;
-      };
-      const billSnapshot = await get(ref(db, dataBranch.bill));
-      const duplicateBill = billSnapshot.exists()
-        ? Object.entries(billSnapshot.val() as Record<string, any>).some(
-            ([existingBillId, existingBill]) =>
-              existingBillId !== billId &&
-              normalizeProprietor(String(existingBill.proprietor ?? "")) ===
-                normalizeProprietor(header.proprietor) &&
-              String(existingBill.billNo ?? "").trim().toLowerCase() ===
-                header.billNo.trim().toLowerCase(),
-          )
-        : false;
-
-      if (duplicateBill) {
-        setSubmitError(
-          `Bill No "${header.billNo.trim()}" already exists for this proprietor.`,
-        );
+      if (await validateBillNumber(header.proprietor, header.billNo)) {
+        toast.error(`Bill No "${header.billNo.trim()}" already exists for this proprietor.`);
         return;
       }
 
@@ -600,7 +616,7 @@ export default function BillEntryPage({ billId, onBack }: Props) {
       setSubmitSuccess(true);
     } catch (err) {
       console.error("Failed to save bill entry:", err);
-      setSubmitError("Something went wrong while saving. Please try again.");
+      toast.error("Something went wrong while saving. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -612,11 +628,6 @@ export default function BillEntryPage({ billId, onBack }: Props) {
         <div className={styles.cardBody}>
           <h3 className={`mb-3 ${styles.title}`}>Bill Entry</h3>
 
-          {submitError && (
-            <div className="alert alert-danger" role="alert">
-              {submitError}
-            </div>
-          )}
           {submitSuccess && (
             <div className="alert alert-success" role="alert">
               Bill saved successfully.
@@ -665,6 +676,7 @@ export default function BillEntryPage({ billId, onBack }: Props) {
                   name="billNo"
                   value={header?.billNo}
                   onChange={handleHeaderChange}
+                  onBlur={handleBillNoBlur}
                   required
                 />
               </div>

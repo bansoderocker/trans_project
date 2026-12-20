@@ -68,6 +68,7 @@ interface LedgerAccount {
 interface MasterRecord {
   name?: string;
   type?: string;
+  partyName?: string;
 }
 
 const formatCurrency = (amount: number) =>
@@ -95,10 +96,12 @@ export const WalletDashboard = () => {
 
     const loadSummary = async () => {
       try {
-        const [billsSnapshot, paymentsSnapshot, mastersSnapshot] = await Promise.all([
+        const [billsSnapshot, paymentsSnapshot, mastersSnapshot, partiesSnapshot, proprietorsSnapshot] = await Promise.all([
           get(ref(db, dataBranch.bill)),
           get(ref(db, dataBranch.bankTransaction)),
           get(ref(db, dataBranch.master)),
+          get(ref(db, dataBranch.party)),
+          get(ref(db, dataBranch.proprietor)),
         ]);
         const bills = billsSnapshot.exists()
           ? (Object.values(billsSnapshot.val()) as BillRecord[])
@@ -109,6 +112,21 @@ export const WalletDashboard = () => {
         const masters = mastersSnapshot.exists()
           ? (mastersSnapshot.val() as Record<string, MasterRecord>)
           : {};
+        const parties = partiesSnapshot.exists()
+          ? (partiesSnapshot.val() as Record<string, MasterRecord>)
+          : {};
+        const proprietors = proprietorsSnapshot.exists()
+          ? (proprietorsSnapshot.val() as Record<string, { proprietorName?: string; name?: string; isdelete?: number }>)
+          : {};
+        const canonicalPartyId = (partyIdOrName: string) => {
+          if (!partyIdOrName) return "";
+          if (parties[partyIdOrName]) return partyIdOrName;
+          const match = Object.keys(parties).find((id) => {
+            const party = parties[id];
+            return (party.partyName || party.name || "") === partyIdOrName;
+          });
+          return match || partyIdOrName;
+        };
         const accounts = new Map<string, LedgerAccount>();
 
         const getAccount = (partyId: string, proprietorId: string) => {
@@ -130,7 +148,10 @@ export const WalletDashboard = () => {
         };
 
         bills.filter((bill) => !bill.isTrash).forEach((bill) => {
-          const account = getAccount(bill.party ?? "", bill.proprietor ?? "");
+          const account = getAccount(
+            canonicalPartyId(bill.party ?? ""),
+            bill.proprietor ?? "",
+          );
           const particulars = Array.isArray(bill.particular)
             ? bill.particular
             : Object.values(bill.particular ?? {});
@@ -147,9 +168,18 @@ export const WalletDashboard = () => {
         bankPayments
           .filter((payment) => payment.isdeleted !== 1)
           .forEach((payment) => {
-            const account = getAccount(payment.party, payment.proprietor);
+            const account = getAccount(
+              canonicalPartyId(payment.party),
+              payment.proprietor,
+            );
             account.bankPayments += Number(payment.paymentAmount) || 0;
           });
+
+        // Show every active proprietor, including those with no bill/payment activity yet.
+        Object.entries(proprietors).forEach(([proprietorId, proprietor]) => {
+          if (Number(proprietor.isdelete ?? 0) === 1) return;
+          getAccount("", proprietorId);
+        });
 
         const ledgerAccounts = [...accounts.values()].map((account) => {
           const paid = account.billPayments + account.bankPayments;
@@ -168,9 +198,17 @@ export const WalletDashboard = () => {
           const groups = new Map<string, BalanceGroup>();
           ledgerAccounts.forEach((account) => {
             const id = account[idField] || "unassigned";
+            const partyName =
+              parties[id]?.partyName ||
+              parties[id]?.name ||
+              masters[id]?.name;
+            const name =
+              type === "party"
+                ? partyName ?? (id === "unassigned" ? "Unassigned" : id)
+                : proprietors[id]?.proprietorName ?? proprietors[id]?.name ?? (id === "unassigned" ? "Unassigned" : id);
             const group = groups.get(id) ?? {
               id,
-              name: masters[id]?.name ?? (id === "unassigned" ? "Unassigned" : id),
+              name,
               billed: 0,
               billPayments: 0,
               bankPayments: 0,
@@ -186,7 +224,12 @@ export const WalletDashboard = () => {
           });
 
           return [...groups.values()]
-            .filter((group) => masters[group.id]?.type === type)
+            .filter((group) =>
+              type === "party"
+                ? Boolean(parties[group.id]) ||
+                  masters[group.id]?.type === "party"
+                : Boolean(proprietors[group.id]) && Number(proprietors[group.id]?.isdelete ?? 0) !== 1,
+            )
             .sort((a, b) => a.name.localeCompare(b.name));
         };
 
@@ -264,6 +307,8 @@ export const WalletDashboard = () => {
               sx={{
                 width: { xs: 190, sm: 220 },
                 aspectRatio: "1",
+                justifySelf: { xs: "center", md: "start" },
+                alignSelf: "center",
                 borderRadius: "50%",
                 display: "grid",
                 placeItems: "center",

@@ -22,15 +22,17 @@ import BankTransactionList from "@/common/component/wallet/bankTransactions/Bank
 import IncomeDetailsPage from "@/pages/income/IncomeDetailsPage";
 import { WalletDashboard } from "@/common/component/wallet/dashboard";
 import DailyEntryPage from "@/common/component/dailyEntry";
+import PartyDetailsPage from "@/pages/party/PartyDetailsPage";
+import LogsPage from "@/pages/logs/LogsPage";
 
 const pageNames = [
   { name: "Wallet" },
   { name: "Bill" },
   { name: "Bill Entry" },
   { name: "Master" },
+  { name: "Party" },
   { name: "Income" },
-  { name: "About" },
-  { name: "Contact" },
+  { name: "Logs" },
   { name: "Bank Transactions" },
   { name: "Daily Entry" },
 ];
@@ -107,13 +109,21 @@ export default function SideNavBar() {
       case 4:
         return (
           <RightPanel>
-            <IncomeDetailsPage uid={userData?.uid ?? ""} />
+            <PartyDetailsPage uid={userData?.uid ?? ""} />
           </RightPanel>
         );
       case 5:
-        return <RightPanel>About</RightPanel>;
+        return (
+          <RightPanel>
+            <IncomeDetailsPage uid={userData?.uid ?? ""} />
+          </RightPanel>
+        );
       case 6:
-        return <RightPanel>Contact</RightPanel>;
+        return (
+          <RightPanel>
+            <LogsPage />
+          </RightPanel>
+        );
       case 7:
         return (
           <RightPanel>

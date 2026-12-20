@@ -3,7 +3,6 @@ import { db } from "@/config/firebase";
 import { MasterEntry } from "@/interface";
 import { get, ref } from "firebase/database";
 import { useCallback, useEffect, useState } from "react";
-import { migratePartyMastersToRoot } from "@/services/masterService";
 
 export const useMasterData = (masterTrigger: boolean) => {
   const [entries, setEntries] = useState<MasterEntry[]>([]);
@@ -15,20 +14,21 @@ export const useMasterData = (masterTrigger: boolean) => {
       setLoading(true);
       setError(null);
 
-      await migratePartyMastersToRoot();
-      const [masterSnapshot, partySnapshot, proprietorSnapshot, truckSnapshot, expenseTypeSnapshot] = await Promise.all([
+      // await migratePartyMastersToRoot();
+      const [masterSnapshot, partySnapshot, proprietorSnapshot, truckSnapshot, expenseTypeSnapshot, locationSnapshot] = await Promise.all([
         get(ref(db, dataBranch.master)),
         get(ref(db, dataBranch.party)),
         get(ref(db, dataBranch.proprietor)),
         get(ref(db, "truck")),
         get(ref(db, "expenseType")),
+        get(ref(db, "location")),
       ]);
 
       const masterEntries: MasterEntry[] = masterSnapshot.exists()
         ? Object.keys(masterSnapshot.val())
             .map((key) => ({ id: key, ...masterSnapshot.val()[key] }))
             .filter((entry) => Number(entry.isdelete ?? 0) !== 1)
-            .filter((entry) => !["party", "proprietor", "truck", "incomeType", "expenseType"].includes(entry.type))
+            .filter((entry) => !["party", "proprietor", "truck", "incomeType", "expenseType", "location"].includes(entry.type))
         : [];
 
       const partyEntries: MasterEntry[] = partySnapshot.exists()
@@ -81,7 +81,14 @@ export const useMasterData = (masterTrigger: boolean) => {
           })
         : [];
 
-      setEntries([...masterEntries, ...partyEntries, ...proprietorEntries, ...truckEntries, ...expenseEntries]);
+      const locationEntries: MasterEntry[] = locationSnapshot.exists()
+        ? Object.keys(locationSnapshot.val()).filter((key) => Number(locationSnapshot.val()[key].isdelete ?? 0) !== 1).map((key) => {
+            const item = locationSnapshot.val()[key];
+            return { id: key, name: item.name || item.locationName || "", type: "location" };
+          })
+        : [];
+
+      setEntries([...masterEntries, ...partyEntries, ...proprietorEntries, ...truckEntries, ...expenseEntries, ...locationEntries]);
     } catch (err) {
       console.error("Error fetching master data:", err);
       setError(err as Error);
