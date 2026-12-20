@@ -18,27 +18,45 @@ import { MasterEntry, MasterFormData, MasterFormProps } from "@/interface";
 import "bootstrap/dist/css/bootstrap.min.css";
 import { useMasterData } from "@/hook/useMasterData";
 import { dataBranch, masterTypes } from "@/common/constant/constant";
-import { allcapitalizeWords, capitalizeWords } from "@/common/util/customLogic";
+import { allcapitalizeWords } from "@/common/util/customLogic";
+import { replaceTruckMastersAtRoot, replaceIncomeExpenseMastersAtRoot } from "@/services/masterService";
 
 function MasterEntryPage({ uid, title = "Master Manager" }: MasterFormProps) {
   const [formData, setFormData] = useState<MasterFormData>({
     name: "",
-    type: "",
+    type: "proprietor",
   });
 
   const [editId, setEditId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"proprietor" | "party" | "truck" | "incomeExpense" | "other">("proprietor");
 
   // const [entries, setEntries] = useState<MasterEntry[]>([]);
   const [masterRef, setMasterRef] = useState<DatabaseReference>();
 const [masterTrigger, setMasterTrigger] = useState(false);
 
   const { entries, loading, refresh } = useMasterData(masterTrigger);
+  const tabTypes = activeTab === "proprietor"
+    ? ["proprietor"]
+    : activeTab === "party"
+      ? ["party"]
+      : activeTab === "truck"
+        ? ["truck"]
+      : activeTab === "incomeExpense"
+        ? ["incomeType", "expenseType"]
+      : masterTypes.filter(({ value }) => !["proprietor", "truck", "incomeType", "expenseType"].includes(value)).map(({ value }) => value);
+  const visibleEntries = entries.filter((entry) => tabTypes.includes(entry.type));
 
   useEffect(() => {
     const refPath = dataBranch.master;
     setMasterRef(ref(db, refPath));
+    void replaceTruckMastersAtRoot().catch((syncError) => {
+      console.error("Unable to replace Android truck data:", syncError);
+    });
+    void replaceIncomeExpenseMastersAtRoot().catch((syncError) => {
+      console.error("Unable to replace Android income and expense types:", syncError);
+    });
   }, [uid]);
 
   // const fetchEntries = useCallback(async () => {
@@ -97,7 +115,34 @@ const [masterTrigger, setMasterTrigger] = useState(false);
     }
 
     try {
-      if (masterRef) {
+      if (type === "proprietor") {
+        const proprietorRef = ref(db, `${dataBranch.proprietor}/${editId || ""}`);
+        if (editId) {
+          await update(proprietorRef, { proprietorName: name.trim() });
+        } else {
+          const newRef = push(ref(db, dataBranch.proprietor));
+          await update(newRef, { key: newRef.key, proprietorName: name.trim(), contactNumber: "", address: "", createdOn: "" });
+        }
+
+        setSuccessMessage(editId ? "Proprietor updated successfully" : "Proprietor added successfully");
+      } else if (type === "truck") {
+        const truckRef = ref(db, `truck/${editId || ""}`);
+        if (editId) await update(truckRef, { name: name.trim(), truckNumber: name.trim(), TruckNumber: name.trim() });
+        else {
+          const newRef = push(ref(db, "truck"));
+          await update(newRef, { key: newRef.key, name: name.trim(), truckNumber: name.trim(), TruckNumber: name.trim(), remark: "", selfOwned: false });
+        }
+        setSuccessMessage(editId ? "Truck updated successfully" : "Truck added successfully");
+      } else if (type === "incomeType" || type === "expenseType") {
+        const expenseType = type === "incomeType" ? "Credit" : "Debit";
+        const target = ref(db, `expenseType/${editId || ""}`);
+        if (editId) await update(target, { Text: name.trim(), Type: expenseType });
+        else {
+          const newRef = push(ref(db, "expenseType"));
+          await update(newRef, { Key: newRef.key, Text: name.trim(), Type: expenseType, CreatedOn: new Date().toISOString() });
+        }
+        setSuccessMessage(editId ? "Entry updated successfully" : "Entry added successfully");
+      } else if (masterRef) {
         if (editId) {
           await update(child(masterRef, editId), formData);
 
@@ -138,9 +183,10 @@ const [masterTrigger, setMasterTrigger] = useState(false);
 
   const handleDelete = async (entryId: string) => {
     try {
-      const entryRef = ref(db, `${dataBranch.master}/${entryId}`);
+      const entry = entries.find((item) => item.id === entryId);
+      const path = entry?.type === "proprietor" ? dataBranch.proprietor : entry?.type === "truck" ? "truck" : entry?.type === "incomeType" || entry?.type === "expenseType" ? "expenseType" : dataBranch.master;
+      await update(ref(db, `${path}/${entryId}`), { isdelete: 1 });
 
-      await remove(entryRef);
 
       // fetchEntries();
       refresh();
@@ -188,6 +234,31 @@ const [masterTrigger, setMasterTrigger] = useState(false);
     <div className="container mt-4">
       <h3 className="mb-4">{title}</h3>
 
+      <div className="btn-group mb-4" role="tablist" aria-label="Master categories">
+        {([
+          ["proprietor", "Proprietor"],
+          ["party", "Party"],
+          ["truck", "Truck"],
+          ["incomeExpense", "Income / Expense"],
+          ["other", "Other"],
+        ] as const).map(([tab, label]) => (
+          <button
+            key={tab}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab}
+            className={`btn ${activeTab === tab ? "btn-primary" : "btn-outline-primary"}`}
+            onClick={() => {
+              setActiveTab(tab);
+              setEditId(null);
+              setFormData({ name: "", type: tab === "proprietor" ? "proprietor" : tab === "party" ? "party" : tab === "truck" ? "truck" : "" });
+              setError(null);
+              setSuccessMessage(null);
+            }}
+          >{label}</button>
+        ))}
+      </div>
+
       <form onSubmit={handleSubmit}>
         <div className="row g-3 align-items-end">
           {/* Name */}
@@ -208,8 +279,7 @@ const [masterTrigger, setMasterTrigger] = useState(false);
             />
           </div>
 
-          {/* Type */}
-          <div className="col-12 col-md-4">
+          {(activeTab === "other" || activeTab === "incomeExpense") && <div className="col-12 col-md-4">
             <label className="form-label">Type</label>
 
             <select
@@ -225,13 +295,16 @@ const [masterTrigger, setMasterTrigger] = useState(false);
             >
               <option value="">Select Type</option>
 
-              {masterTypes.map((type) => (
+              {(activeTab === "incomeExpense"
+                ? [{ value: "incomeType", label: "Income" }, { value: "expenseType", label: "Expense" }]
+                : masterTypes.filter(({ value }) => !["proprietor", "truck", "incomeType", "expenseType"].includes(value))
+              ).map((type) => (
                 <option key={type.value} value={type.value}>
                   {type.label}
                 </option>
               ))}
             </select>
-          </div>
+          </div>}
 
           {/* Button */}
           <div className="col-12 col-md-4">
@@ -261,7 +334,9 @@ const [masterTrigger, setMasterTrigger] = useState(false);
           </thead>
 
           <tbody>
-            {masterTypes.map(({ value, label }) => {
+            {[{ value: "party", label: "Party" }, ...masterTypes]
+              .filter(({ value }) => tabTypes.includes(value))
+              .map(({ value, label }) => {
               const list = groupedEntries[value] || [];
 
               if (!list.length) return null;
@@ -291,7 +366,7 @@ const [masterTrigger, setMasterTrigger] = useState(false);
                         <td>
                           <button
                             className="btn btn-warning btn-sm me-2"
-                            onClick={() => handleEdit(entry)}
+              onClick={() => { handleEdit(entry); if (entry.type === "incomeType" || entry.type === "expenseType") setActiveTab("incomeExpense"); }}
                           >
                             Edit
                           </button>

@@ -46,7 +46,6 @@ export enum MasterType {
 }
 
 export const masterTypes = [
-  { value: MasterType.Party, label: "Party" },
   { value: MasterType.Truck, label: "Truck" },
   { value: MasterType.Location, label: "Location" },
   { value: MasterType.IncomeType, label: "Income Type" },
@@ -56,6 +55,9 @@ export const masterTypes = [
 
 export const dataBranch = {
   master: "wallet/masters",
+  party: "party",
+  proprietor: "proprietor",
+  logs: "logs",
   bill: "wallet/bills",
   income: "wallet/incomes",
   bankTransaction: "wallet/BankTransaction",

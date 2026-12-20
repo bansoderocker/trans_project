@@ -3,6 +3,7 @@ import { db } from "@/config/firebase";
 import { MasterEntry } from "@/interface";
 import { get, ref } from "firebase/database";
 import { useCallback, useEffect, useState } from "react";
+import { migratePartyMastersToRoot } from "@/services/masterService";
 
 export const useMasterData = (masterTrigger: boolean) => {
   const [entries, setEntries] = useState<MasterEntry[]>([]);
@@ -14,21 +15,73 @@ export const useMasterData = (masterTrigger: boolean) => {
       setLoading(true);
       setError(null);
 
-      const masterRef = ref(db, dataBranch.master);
-      const snapshot = await get(masterRef);
+      await migratePartyMastersToRoot();
+      const [masterSnapshot, partySnapshot, proprietorSnapshot, truckSnapshot, expenseTypeSnapshot] = await Promise.all([
+        get(ref(db, dataBranch.master)),
+        get(ref(db, dataBranch.party)),
+        get(ref(db, dataBranch.proprietor)),
+        get(ref(db, "truck")),
+        get(ref(db, "expenseType")),
+      ]);
 
-      if (snapshot.exists()) {
-        const data = snapshot.val();
+      const masterEntries: MasterEntry[] = masterSnapshot.exists()
+        ? Object.keys(masterSnapshot.val())
+            .map((key) => ({ id: key, ...masterSnapshot.val()[key] }))
+            .filter((entry) => Number(entry.isdelete ?? 0) !== 1)
+            .filter((entry) => !["party", "proprietor", "truck", "incomeType", "expenseType"].includes(entry.type))
+        : [];
 
-        const list: MasterEntry[] = Object.keys(data).map((key) => ({
-          id: key,
-          ...data[key],
-        }));
+      const partyEntries: MasterEntry[] = partySnapshot.exists()
+        ? Object.keys(partySnapshot.val()).map((key) => {
+            const party = partySnapshot.val()[key];
+            const pageNumbers = Array.isArray(party.pageNumbers)
+              ? party.pageNumbers
+              : typeof party.pageNumber === "string"
+                ? party.pageNumber.split(",").map((page: string) => page.trim()).filter(Boolean)
+                : [];
+            return {
+              id: key,
+              name: party.partyName || party.name || "",
+              type: "party",
+              pageNumbers,
+              pageNumber: pageNumbers.join(", "),
+              createdBy: party.createdBy,
+            };
+          })
+        : [];
 
-        setEntries(list);
-      } else {
-        setEntries([]);
-      }
+      const proprietorEntries: MasterEntry[] = proprietorSnapshot.exists()
+        ? Object.keys(proprietorSnapshot.val()).filter((key) => Number(proprietorSnapshot.val()[key].isdelete ?? 0) !== 1).map((key) => {
+            const proprietor = proprietorSnapshot.val()[key];
+            return {
+              id: key,
+              name: proprietor.proprietorName || proprietor.name || "",
+              type: "proprietor",
+              createdBy: proprietor.createdBy,
+            };
+          })
+        : [];
+
+      const truckEntries: MasterEntry[] = truckSnapshot.exists()
+        ? Object.keys(truckSnapshot.val()).filter((key) => Number(truckSnapshot.val()[key].isdelete ?? 0) !== 1).map((key) => {
+            const truck = truckSnapshot.val()[key];
+            return {
+              id: key,
+              name: truck.truckNumber || truck.TruckNumber || truck.name || "",
+              type: "truck",
+              createdBy: truck.createdBy,
+            };
+          })
+        : [];
+
+      const expenseEntries: MasterEntry[] = expenseTypeSnapshot.exists()
+        ? Object.keys(expenseTypeSnapshot.val()).filter((key) => Number(expenseTypeSnapshot.val()[key].isdelete ?? 0) !== 1).map((key) => {
+            const item = expenseTypeSnapshot.val()[key];
+            return { id: key, name: item.Text || item.text || "", type: item.Type === "Credit" ? "incomeType" : "expenseType" };
+          })
+        : [];
+
+      setEntries([...masterEntries, ...partyEntries, ...proprietorEntries, ...truckEntries, ...expenseEntries]);
     } catch (err) {
       console.error("Error fetching master data:", err);
       setError(err as Error);
