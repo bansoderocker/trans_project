@@ -1,4 +1,4 @@
-import { Box, Typography } from "@mui/material";
+import { Box } from "@mui/material";
 import { ReactNode } from "react";
 
 interface RightPanelProps {
@@ -11,11 +11,17 @@ export const RightPanel: React.FC<RightPanelProps> = ({ children }) => {
       sx={{
         display: "flex",
         flexDirection: "column",
-        height: "100%", // full height of parent
-        width: "100%", // full width of parent
+        alignItems: "center",
+        minHeight: "100%",
+        width: "100%",
+        boxSizing: "border-box",
+        "& > *": {
+          width: "100%",
+          maxWidth: 1440,
+          mx: "auto",
+        },
       }}
     >
-      <Typography sx={{ background: "black", color: "white" }}></Typography>
       {children}
     </Box>
   );

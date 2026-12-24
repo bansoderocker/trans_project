@@ -46,7 +46,6 @@ export enum MasterType {
 }
 
 export const masterTypes = [
-  { value: MasterType.Party, label: "Party" },
   { value: MasterType.Truck, label: "Truck" },
   { value: MasterType.Location, label: "Location" },
   { value: MasterType.IncomeType, label: "Income Type" },
@@ -54,13 +53,17 @@ export const masterTypes = [
   { value: MasterType.Proprietor, label: "Proprietor" },
 ];
 
+import { companyPath } from "@/services/companyScope";
+
 export const dataBranch = {
-  master: "wallet/masters",
-  bill: "wallet/bills",
-  income: "wallet/incomes",
-  bankTransaction: "wallet/BankTransaction",
-  dailyEntry: "wallet/dailyEntries",
-  user: "wallet/user",
+  get master() { return companyPath("wallet/masters"); },
+  get party() { return companyPath("party"); },
+  get proprietor() { return companyPath("proprietor"); },
+  get logs() { return companyPath("logs"); },
+  get bill() { return companyPath("wallet/bills"); },
+  get income() { return companyPath("wallet/incomes"); },
+  get bankTransaction() { return companyPath("wallet/BankTransaction"); },
+  get dailyEntry() { return companyPath("wallet/dailyEntries"); },
 };
 
 

@@ -20,7 +20,7 @@ export default function useMasterData_Master(uid: string) {
 
   const loadData = useCallback(async () => {
     const data = await fetchMasters();
-    setEntries(data);
+    setEntries(data.filter((entry) => entry.type !== "party"));
   }, []);
 
   useEffect(() => {

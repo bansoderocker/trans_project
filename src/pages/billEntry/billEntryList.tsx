@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { DataGrid, GridColDef } from "@mui/x-data-grid";
 import { get, onValue, ref, update } from "firebase/database";
 
@@ -14,10 +14,8 @@ import { BankTransaction } from "@/interface/bankTransaction";
 
 import {
   Skeleton,
-  Button,
   IconButton,
   Tooltip,
-  TextField,
 } from "@mui/material";
 
 import EditIcon from "@mui/icons-material/Edit";
@@ -25,6 +23,7 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import { User } from "firebase/auth";
 import { GridRowSelectionModel } from "@mui/x-data-grid";
 import UpdatePaymentDialog from "./UpdatePaymentDialog";
+import styles from "./billEntryList.module.css";
 import { toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import * as XLSX from "xlsx";
@@ -63,7 +62,9 @@ export default function BillEntryList({ onEdit, onAdd }: Props) {
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchText, setSearchText] = useState("");
+  const [groupBy, setGroupBy] = useState<"none" | "party" | "proprietor">("none");
   const [selectedProprietor, setSelectedProprietor] = useState<string | null>(null);
+  const [expandedBillGroups, setExpandedBillGroups] = useState<Record<string, boolean>>({});
   const userData: User | null = getUserData();
 
   // ---------------------------------------------------------
@@ -404,7 +405,7 @@ export default function BillEntryList({ onEdit, onAdd }: Props) {
   const filteredRows = useMemo(() => {
     const search = searchText.trim().toLowerCase();
 
-    return rows.filter((row) => {
+    const matchingRows = rows.filter((row) => {
       if (selectedProprietor && row.proprietor !== selectedProprietor) {
         return false;
       }
@@ -450,6 +451,8 @@ export default function BillEntryList({ onEdit, onAdd }: Props) {
         to.includes(search)
       );
     });
+
+    return matchingRows;
   }, [
     rows,
     searchText,
@@ -1016,6 +1019,75 @@ export default function BillEntryList({ onEdit, onAdd }: Props) {
       rows,
     ]);
 
+  const groupedRows = useMemo(() => {
+    if (groupBy === "none") return [];
+    const nameMap = groupBy === "party" ? partyMap : proprietorMap;
+    const groupMap = new Map<string, { key: string; label: string; rows: any[] }>();
+    filteredRows.forEach((row) => {
+      const id = String(groupBy === "party" ? row.party ?? "" : row.proprietor ?? "");
+      const label = String((nameMap[id] ?? id) || "Unassigned");
+      const key = id || "unassigned";
+      const group = groupMap.get(key) ?? { key, label, rows: [] };
+      group.rows.push(row);
+      groupMap.set(key, group);
+    });
+    return [...groupMap.values()].sort((a, b) => a.label.localeCompare(b.label));
+  }, [filteredRows, groupBy, partyMap, proprietorMap]);
+
+  const renderGrid = (gridRows: any[], autoHeight = false) => (
+    <DataGrid
+      rows={gridRows}
+      columns={columns}
+      checkboxSelection
+      disableRowSelectionOnClick
+      rowSelectionModel={rowSelectionModel}
+      onRowSelectionModelChange={(newSelection) => {
+        const selectedOutsideGroup = selectedBillRows
+          .filter((row) => !gridRows.some((groupRow) => groupRow.id === row.id))
+          .map((row) => row.id);
+        const selectedInGroup = newSelection.type === "exclude"
+          ? gridRows.filter((row) => !newSelection.ids.has(row.id)).map((row) => row.id)
+          : gridRows.filter((row) => newSelection.ids.has(row.id)).map((row) => row.id);
+        setRowSelectionModel({ type: "include", ids: new Set([...selectedOutsideGroup, ...selectedInGroup]) });
+      }}
+      getRowId={(row) => row.id}
+      pageSizeOptions={[10, 25, 50, 100]}
+      initialState={{ pagination: { paginationModel: { pageSize: 10 } } }}
+      autoHeight={autoHeight}
+    />
+  );
+
+  const renderMobileBillCard = (row: any, showParty: boolean) => {
+    const isSelected = selectedBillRows.some((selected) => selected.id === row.id);
+    const amountPaid = Number(row.paymentAmount) || 0;
+    return (
+      <article className={`list-group-item ${styles.mobileBillCard}`} key={row.id}>
+        <div className={styles.mobileBillTop}>
+          <label className="d-flex align-items-center gap-2 fw-bold mb-0">
+            <input type="checkbox" className="form-check-input mt-0" aria-label={`Select bill ${row.billNo}`} checked={isSelected} onChange={(event) => { const nextIds = new Set(selectedBillRows.map((selected) => selected.id)); if (event.target.checked) nextIds.add(row.id); else nextIds.delete(row.id); setRowSelectionModel({ type: "include", ids: nextIds }); }} />
+            Bill {row.billNo}
+          </label>
+          <span className="small text-muted">{row.particularDate}</span>
+        </div>
+        <div className="small mt-1">{locationMap[row.fromLocation] ?? row.fromLocation} <span aria-hidden="true">→</span> {locationMap[row.toLocation] ?? row.toLocation}</div>
+        <div className="d-flex flex-wrap gap-2 mt-2">
+          <span className="badge text-bg-light border">Truck: {truckMap[row.vehicleNo] ?? row.vehicleNo}</span>
+          {showParty && <span className="badge text-bg-light border">Party: {partyMap[row.party] ?? row.party}</span>}
+          <span className={`badge ${row.isFullySettled ? "text-bg-success" : "text-bg-warning"}`}>{row.isFullySettled ? "Settled" : "Outstanding"}</span>
+        </div>
+        <div className={styles.mobileBillTotals}>
+          <span>Total <strong>{Number(row.grandTotal).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
+          <span>Paid <strong>{amountPaid.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
+        </div>
+        {row.paymentRemark && <div className="small text-muted mt-1">Remark: {row.paymentRemark}</div>}
+        <div className={styles.mobileBillActions}>
+          <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => onEdit(row.recordId)}>Edit</button>
+          <button type="button" className="btn btn-outline-danger btn-sm" onClick={() => handleDelete(row.recordId)}>Delete</button>
+        </div>
+      </article>
+    );
+  };
+
   // ---------------------------------------------------------
   // Render
   // ---------------------------------------------------------
@@ -1029,50 +1101,42 @@ export default function BillEntryList({ onEdit, onAdd }: Props) {
     >
       {/* Toolbar */}
 
-      <div
-        style={{
-          display: "flex",
-          justifyContent:
-            "space-between",
-          alignItems: "center",
-          marginBottom: 16,
-          gap: 16,
-        }}
-      >
-        <TextField
-          size="small"
-          label="Search Bill / Party / Truck / From / To"
+      <div className={styles.toolbar}>
+        <div className={styles.searchField}>
+          <label className="form-label visually-hidden" htmlFor="bill-list-search">
+            Search Bill / Party / Truck / From / To
+          </label>
+          <input
+          id="bill-list-search"
+          type="search"
+          className="form-control"
+          placeholder="Search Bill / Party / Truck / From / To"
           value={searchText}
           onChange={(e) =>
             setSearchText(
               e.target.value
             )
           }
-          sx={{
-            width: 350,
-          }}
         />
+        </div>
 
-        <div
-          style={{
-            display: "flex",
-            gap: 10,
-          }}
-        >
+        <div className={styles.toolbarActions}>
           {/* Add Bill */}
 
-          <Button
-            variant="contained"
+          <button
+            type="button"
+            className="btn btn-primary"
             onClick={onAdd}
           >
-            Add Bill
-          </Button>
+            <span className={styles.fullButtonLabel}>Add Bill</span>
+            <span className={styles.shortButtonLabel}>Add</span>
+          </button>
 
           {/* Update Payment */}
 
-          <Button
-            variant="contained"
-            color="success"
+          <button
+            type="button"
+            className="btn btn-success"
             disabled={
               selectedBillRows.length ===
               0
@@ -1081,16 +1145,15 @@ export default function BillEntryList({ onEdit, onAdd }: Props) {
               handleOpenPaymentDialog
             }
           >
-            Update Payment (
-            {selectedBillRows.length}
-            )
-          </Button>
+            <span className={styles.fullButtonLabel}>Update Payment ({selectedBillRows.length})</span>
+            <span className={styles.shortButtonLabel}>Payment ({selectedBillRows.length})</span>
+          </button>
 
           {/* Export Excel */}
 
-          <Button
-            variant="contained"
-            color="primary"
+          <button
+            type="button"
+            className="btn btn-primary"
             disabled={
               selectedBillRows.length ===
               0
@@ -1099,9 +1162,25 @@ export default function BillEntryList({ onEdit, onAdd }: Props) {
               handleExportExcel
             }
           >
-            Export Excel
-          </Button>
+            <span className={styles.fullButtonLabel}>Export Excel</span>
+            <span className={styles.shortButtonLabel}>Export</span>
+          </button>
         </div>
+      </div>
+
+      <div className="d-flex align-items-center gap-2 mb-3">
+        <label className="form-label mb-0" htmlFor="bill-list-group-by">Group by</label>
+        <select
+          id="bill-list-group-by"
+          className="form-select form-select-sm"
+          style={{ width: "auto", minWidth: 150 }}
+          value={groupBy}
+          onChange={(event) => setGroupBy(event.target.value as typeof groupBy)}
+        >
+          <option value="none">None</option>
+          <option value="party">Party</option>
+          <option value="proprietor">Proprietor</option>
+        </select>
       </div>
 
       <div
@@ -1184,49 +1263,66 @@ export default function BillEntryList({ onEdit, onAdd }: Props) {
             )
           )}
         </>
+      ) : groupBy === "none" ? (
+        <>
+          <div className={styles.desktopBillGrid}>{renderGrid(filteredRows)}</div>
+          <div className={`list-group ${styles.mobileGroupedList}`}>
+            {filteredRows.map((row) => renderMobileBillCard(row, true))}
+          </div>
+        </>
       ) : (
-        <DataGrid
-          rows={filteredRows}
-          columns={columns}
-          checkboxSelection
-          disableRowSelectionOnClick
-          rowSelectionModel={
-            rowSelectionModel
-          }
-          onRowSelectionModelChange={(
-            newSelection
-          ) => {
-            if (newSelection.type === "exclude") {
-              setRowSelectionModel({
-                type: "include",
-                ids: new Set(
-                  filteredRows
-                    .filter((row) => !newSelection.ids.has(row.id))
-                    .map((row) => row.id),
-                ),
-              });
-              return;
-            }
-
-            setRowSelectionModel(newSelection);
-          }}
-          getRowId={(row) =>
-            row.id
-          }
-          pageSizeOptions={[
-            10,
-            25,
-            50,
-            100,
-          ]}
-          initialState={{
-            pagination: {
-              paginationModel: {
-                pageSize: 10,
-              },
-            },
-          }}
-        />
+        <>
+          <div className={`${styles.desktopGroupedTable} table-responsive`}>
+            <table className="table table-bordered table-striped align-middle mb-0">
+            <thead className="table-dark">
+              <tr>
+                <th scope="col"><input type="checkbox" className="form-check-input" aria-label="Select all bills" checked={groupedRows.length > 0 && groupedRows.every((group) => group.rows.every((row) => selectedBillRows.some((selected) => selected.id === row.id)))} onChange={(event) => { const visibleIds = new Set(filteredRows.map((row) => row.id)); const outsideIds = selectedBillRows.filter((row) => !visibleIds.has(row.id)).map((row) => row.id); const visibleIdsSelected = event.target.checked ? filteredRows.map((row) => row.id) : []; setRowSelectionModel({ type: "include", ids: new Set([...outsideIds, ...visibleIdsSelected]) }); }} /></th>
+                <th scope="col">Action</th>{groupBy !== "party" && <th scope="col">Party</th>}<th scope="col">Bill No</th><th scope="col">Trip Date</th><th scope="col">Truck</th><th scope="col">From</th><th scope="col">To</th><th scope="col" className="text-end">Grand Total</th><th scope="col">Payment</th><th scope="col">Remark</th><th scope="col">Settled</th>
+              </tr>
+            </thead>
+            <tbody>
+              {groupedRows.map((group) => {
+                const expanded = expandedBillGroups[group.key] ?? true;
+                return <Fragment key={group.key}>
+                  <tr className="table-secondary" style={{ cursor: "pointer" }} onClick={() => setExpandedBillGroups((previous) => ({ ...previous, [group.key]: !expanded }))}>
+                    <td colSpan={groupBy === "party" ? 11 : 12} className="fw-bold">{expanded ? "▼" : "▶"} {groupBy === "party" ? "Party" : "Proprietor"}: {group.label} ({group.rows.length})</td>
+                  </tr>
+                  {expanded && group.rows.map((row) => {
+                    const proprietorName = String(proprietorMap[row.proprietor] ?? row.proprietor ?? "");
+                    const color = getProprietorColor(proprietorName);
+                    return <tr key={row.id}>
+                      <td><input type="checkbox" className="form-check-input" aria-label={`Select bill ${row.billNo}`} checked={selectedBillRows.some((selected) => selected.id === row.id)} onChange={(event) => { const nextIds = new Set(selectedBillRows.map((selected) => selected.id)); if (event.target.checked) nextIds.add(row.id); else nextIds.delete(row.id); setRowSelectionModel({ type: "include", ids: nextIds }); }} /></td>
+                      <td className="text-nowrap"><button type="button" className="btn btn-outline-primary btn-sm me-1" aria-label={`Edit bill ${row.billNo}`} onClick={() => onEdit(row.recordId)}><EditIcon fontSize="small" /></button><button type="button" className="btn btn-outline-danger btn-sm" aria-label={`Delete bill ${row.billNo}`} onClick={() => handleDelete(row.recordId)}><DeleteIcon fontSize="small" /></button></td>
+                      {groupBy !== "party" && <td>{partyMap[row.party] ?? row.party}</td>}
+                      <td><span className="d-inline-flex align-items-center gap-2"><span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: "50%", backgroundColor: color.dot }} />{row.billNo}</span></td>
+                      <td>{row.particularDate}</td><td>{truckMap[row.vehicleNo] ?? row.vehicleNo}</td><td>{locationMap[row.fromLocation] ?? row.fromLocation}</td><td>{locationMap[row.toLocation] ?? row.toLocation}</td>
+                      <td className="text-end">{Number(row.grandTotal).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td><td>{row.paymentAmount}</td><td>{row.paymentRemark}</td><td>{row.isFullySettled ? "Yes" : "No"}</td>
+                    </tr>;
+                  })}
+                </Fragment>;
+              })}
+            </tbody>
+            </table>
+          </div>
+          <div className={styles.mobileGroupedList}>
+            {groupedRows.map((group) => {
+              const expanded = expandedBillGroups[group.key] ?? true;
+              return <section className="card mb-2" key={`mobile-${group.key}`}>
+              <button
+                type="button"
+                className="btn btn-light text-start fw-bold rounded-0"
+                onClick={() => setExpandedBillGroups((previous) => ({ ...previous, [group.key]: !expanded }))}
+                aria-expanded={expanded}
+              >
+                {expanded ? "▼" : "▶"} {groupBy === "party" ? "Party" : "Proprietor"}: {group.label} ({group.rows.length})
+              </button>
+              {expanded && <div className="list-group list-group-flush">
+                {group.rows.map((row) => renderMobileBillCard(row, groupBy === "proprietor"))}
+              </div>}
+              </section>;
+            })}
+          </div>
+        </>
       )}
 
       {/* Payment Dialog */}
