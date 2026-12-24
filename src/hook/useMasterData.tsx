@@ -2,6 +2,7 @@ import { dataBranch } from "@/common/constant/constant";
 import { db } from "@/config/firebase";
 import { MasterEntry } from "@/interface";
 import { get, ref } from "firebase/database";
+import { companyPath } from "@/services/companyScope";
 import { useCallback, useEffect, useState } from "react";
 
 export const useMasterData = (masterTrigger: boolean) => {
@@ -19,9 +20,9 @@ export const useMasterData = (masterTrigger: boolean) => {
         get(ref(db, dataBranch.master)),
         get(ref(db, dataBranch.party)),
         get(ref(db, dataBranch.proprietor)),
-        get(ref(db, "truck")),
-        get(ref(db, "expenseType")),
-        get(ref(db, "location")),
+        get(ref(db, companyPath("truck"))),
+        get(ref(db, companyPath("expenseType"))),
+        get(ref(db, companyPath("location"))),
       ]);
 
       const masterEntries: MasterEntry[] = masterSnapshot.exists()

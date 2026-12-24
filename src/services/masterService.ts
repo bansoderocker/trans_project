@@ -10,9 +10,7 @@ import {
   set,
 } from "firebase/database";
 
-const PATH = dataBranch.master;
-
-export const getMasterRef = () => ref(db, PATH);
+export const getMasterRef = () => ref(db, dataBranch.master);
 
 export const fetchMasters = async () => {
   const snapshot = await get(getMasterRef());
@@ -36,7 +34,7 @@ export const updateMaster = async (id: string, data: any) => {
 };
 
 export const deleteMaster = async (id: string) => {
-  return remove(ref(db, `${PATH}/${id}`));
+  return remove(child(getMasterRef(), id));
 };
 
 /** Copy proprietor masters to the root proprietor branch without changing master IDs. */

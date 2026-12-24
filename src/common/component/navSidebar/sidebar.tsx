@@ -24,6 +24,7 @@ import { WalletDashboard } from "@/common/component/wallet/dashboard";
 import DailyEntryPage from "@/common/component/dailyEntry";
 import PartyDetailsPage from "@/pages/party/PartyDetailsPage";
 import LogsPage from "@/pages/logs/LogsPage";
+import DeleteAccountPage from "@/pages/account/DeleteAccountPage";
 
 const pageNames = [
   { name: "Wallet" },
@@ -35,6 +36,7 @@ const pageNames = [
   { name: "Logs" },
   { name: "Bank Transactions" },
   { name: "Daily Entry" },
+  { name: "Delete Account" },
 ];
 
 export default function SideNavBar() {
@@ -136,6 +138,8 @@ export default function SideNavBar() {
             <DailyEntryPage />
           </RightPanel>
         );
+      case 9:
+        return <DeleteAccountPage />;
       default:
         return <RightPanel>Default Page</RightPanel>;
     }

@@ -29,22 +29,6 @@ export default function PartyDetailsPage({
   const [userNames, setUserNames] = useState<Record<string, string>>({});
   const nameInputRef = useRef<HTMLInputElement>(null);
 
-  const loadUserNames = useCallback(async () => {
-    try {
-      const snapshot = await get(ref(db, dataBranch.user));
-      if (!snapshot.exists()) return;
-      const users = snapshot.val();
-      setUserNames(
-        Object.keys(users).reduce<Record<string, string>>((result, userId) => {
-          result[userId] = users[userId]?.displayName || users[userId]?.email || userId;
-          return result;
-        }, {}),
-      );
-    } catch (loadError) {
-      console.error("Error fetching users:", loadError);
-    }
-  }, []);
-
   const loadParties = useCallback(async () => {
     setLoading(true);
     try {
@@ -83,8 +67,7 @@ export default function PartyDetailsPage({
 
   useEffect(() => {
     loadParties();
-    loadUserNames();
-  }, [loadParties, loadUserNames]);
+  }, [loadParties]);
 
   const resetForm = () => {
     setName("");

@@ -19,6 +19,7 @@ import "bootstrap/dist/css/bootstrap.min.css";
 import { useMasterData } from "@/hook/useMasterData";
 import { dataBranch, masterTypes } from "@/common/constant/constant";
 import { allcapitalizeWords } from "@/common/util/customLogic";
+import { companyPath } from "@/services/companyScope";
 
 function MasterEntryPage({ uid, title = "Master Manager" }: MasterFormProps) {
   const [formData, setFormData] = useState<MasterFormData>({
@@ -125,26 +126,26 @@ const [masterTrigger, setMasterTrigger] = useState(false);
 
         setSuccessMessage(editId ? "Proprietor updated successfully" : "Proprietor added successfully");
       } else if (type === "truck") {
-        const truckRef = ref(db, `truck/${editId || ""}`);
+        const truckRef = ref(db, `${companyPath("truck")}/${editId || ""}`);
         if (editId) await update(truckRef, { name: name.trim(), truckNumber: name.trim(), TruckNumber: name.trim() });
         else {
-          const newRef = push(ref(db, "truck"));
+          const newRef = push(ref(db, companyPath("truck")));
           await update(newRef, { key: newRef.key, name: name.trim(), truckNumber: name.trim(), TruckNumber: name.trim(), remark: "", selfOwned: false });
         }
         setSuccessMessage(editId ? "Truck updated successfully" : "Truck added successfully");
       } else if (type === "location") {
-        if (editId) await update(ref(db, `location/${editId}`), { name: name.trim(), locationName: name.trim() });
+        if (editId) await update(ref(db, `${companyPath("location")}/${editId}`), { name: name.trim(), locationName: name.trim() });
         else {
-          const locationRef = push(ref(db, "location"));
+          const locationRef = push(ref(db, companyPath("location")));
           await update(locationRef, { key: locationRef.key, name: name.trim(), locationName: name.trim() });
         }
         setSuccessMessage(editId ? "Location updated successfully" : "Location added successfully");
       } else if (type === "incomeType" || type === "expenseType") {
         const expenseType = type === "incomeType" ? "Credit" : "Debit";
-        const target = ref(db, `expenseType/${editId || ""}`);
+        const target = ref(db, `${companyPath("expenseType")}/${editId || ""}`);
         if (editId) await update(target, { Text: name.trim(), Type: expenseType });
         else {
-          const newRef = push(ref(db, "expenseType"));
+          const newRef = push(ref(db, companyPath("expenseType")));
           await update(newRef, { Key: newRef.key, Text: name.trim(), Type: expenseType, CreatedOn: new Date().toISOString() });
         }
         setSuccessMessage(editId ? "Entry updated successfully" : "Entry added successfully");
@@ -190,7 +191,7 @@ const [masterTrigger, setMasterTrigger] = useState(false);
   const handleDelete = async (entryId: string) => {
     try {
       const entry = entries.find((item) => item.id === entryId);
-      const path = entry?.type === "proprietor" ? dataBranch.proprietor : entry?.type === "truck" ? "truck" : entry?.type === "location" ? "location" : entry?.type === "incomeType" || entry?.type === "expenseType" ? "expenseType" : dataBranch.master;
+      const path = entry?.type === "proprietor" ? dataBranch.proprietor : entry?.type === "truck" ? companyPath("truck") : entry?.type === "location" ? companyPath("location") : entry?.type === "incomeType" || entry?.type === "expenseType" ? companyPath("expenseType") : dataBranch.master;
       await update(ref(db, `${path}/${entryId}`), { isdelete: 1 });
 
 

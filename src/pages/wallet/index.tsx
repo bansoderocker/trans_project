@@ -2,11 +2,9 @@ import Head from "next/head";
 import { useEffect, useState } from "react";
 import { User } from "firebase/auth";
 import { Box, CircularProgress, Paper, Typography } from "@mui/material";
-import { ref, set } from "firebase/database";
+import { auth } from "@/config/firebase";
 import LoginButton from "../auth/LoginButton";
-import { auth, db } from "@/config/firebase";
 import SideNavBarWallet from "@/common/component/wallet/navSidebarWallet/SideNavBarWallet";
-import { dataBranch } from "@/common/constant/constant";
 
 export default function Home() {
   const [user, setUser] = useState<User | null>(null);
@@ -23,18 +21,7 @@ export default function Home() {
 
   useEffect(() => {
     if (user !== null && user !== undefined) {
-      const userLogRef = ref(db, `${dataBranch.user}/${user?.uid}`);
-      const requiredData = {
-        uid: user.uid,
-        photoURL: user.photoURL,
-        phoneNumber: user.phoneNumber,
-        displayName: user.displayName,
-        email: user.email,
-      };
-
       user?.getIdToken(true).then((x) => localStorage.setItem("token", x));
-
-      set(userLogRef, requiredData);
     }
   }, [user]);
 
